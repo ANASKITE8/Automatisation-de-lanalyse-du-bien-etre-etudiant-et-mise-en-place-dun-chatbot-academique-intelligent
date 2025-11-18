@@ -1,0 +1,102 @@
+{
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "GET",
+        "url": "https://api.typeform.com/forms/xxxxx/responses",
+        "authentication": "headerAuth",
+        "headerParameters": [
+          {
+            "name": "Authorization",
+            "value": "Bearer YOUR_TYPEFORM_API_KEY"
+          }
+        ]
+      },
+      "id": "1",
+      "name": "Récupérer Réponses Typeform",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [200, 300]
+    },
+    {
+      "parameters": {
+        "functionCode": "return items.map(item => {\n  const response = item.json;\n  const texte = response.answers?.map(a => a.text || '').join(' ');\n  return {\n    json: {\n      texte\n    }\n  };\n});"
+      },
+      "id": "2",
+      "name": "Préparer Texte pour Analyse NLP",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [400, 300]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "url": "https://<YOUR_NLP_ENDPOINT>",
+        "authentication": "headerAuth",
+        "headerParameters": [
+          {
+            "name": "Ocp-Apim-Subscription-Key",
+            "value": "YOUR_API_KEY"
+          },
+          {
+            "name": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "bodyParametersUi": {
+          "parameter": [
+            {
+              "name": "documents",
+              "value": "[{\"id\": \"1\", \"language\": \"fr\", \"text\": \"={{$json[\"texte\"]}}\"}]"
+            }
+          ]
+        },
+        "options": {
+          "bodyContentType": "json"
+        }
+      },
+      "id": "3",
+      "name": "Analyse NLP (Azure/Google)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [600, 300]
+    },
+    {
+      "parameters": {
+        "functionCode": "const sentiment = item.json.documents[0]?.sentiment || 'neutral';\nconst score = sentiment === 'negative' ? 'rouge' : sentiment === 'neutral' ? 'orange' : 'vert';\nreturn [{ json: { sentiment, score } }];"
+      },
+      "id": "4",
+      "name": "Évaluer Risque",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [800, 300]
+    },
+    {
+      "parameters": {
+        "fromEmail": "bienetre@ensa.ac.ma",
+        "toEmail": "psychologue@ensa.ac.ma",
+        "subject": "Alerte Bien-être Étudiant",
+        "text": "Un étudiant présente un score de vigilance {{$json[\"score\"]}} (sentiment: {{$json[\"sentiment\"]}})"
+      },
+      "id": "5",
+      "name": "Envoyer Alerte",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 1,
+      "position": [1000, 300]
+    }
+  ],
+  "connections": {
+    "Récupérer Réponses Typeform": {
+      "main": [[{ "node": "Préparer Texte pour Analyse NLP", "type": "main", "index": 0 }]]
+    },
+    "Préparer Texte pour Analyse NLP": {
+      "main": [[{ "node": "Analyse NLP (Azure/Google)", "type": "main", "index": 0 }]]
+    },
+    "Analyse NLP (Azure/Google)": {
+      "main": [[{ "node": "Évaluer Risque", "type": "main", "index": 0 }]]
+    },
+    "Évaluer Risque": {
+      "main": [[{ "node": "Envoyer Alerte", "type": "main", "index": 0 }]]
+    }
+  }
+}
